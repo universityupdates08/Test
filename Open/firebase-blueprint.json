@@ -1,0 +1,92 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "User account schema including wallet balance and purchased documents",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Unique user ID" },
+        "email": { "type": "string", "description": "User email address" },
+        "displayName": { "type": "string", "description": "Display name of the student or admin" },
+        "role": { "type": "string", "enum": ["student", "admin"], "description": "User Access Level" },
+        "walletBalance": { "type": "number", "description": "Affordable store purse credits" },
+        "purchasedItems": { "type": "array", "description": "List of unlocked resource IDs" },
+        "avatarUrl": { "type": "string" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["uid", "email", "displayName", "role", "walletBalance", "purchasedItems", "createdAt"]
+    },
+    "StudyResource": {
+      "title": "StudyResource",
+      "description": "E-books and revision notes metadata and contents",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "category": { "type": "string" },
+        "type": { "type": "string", "enum": ["notes", "ebook"] },
+        "price": { "type": "number" },
+        "authorName": { "type": "string" },
+        "authorId": { "type": "string" },
+        "rating": { "type": "number" },
+        "pages": { "type": "number" },
+        "sizeMB": { "type": "number" },
+        "thumbnailUrl": { "type": "string" },
+        "previewText": { "type": "string" },
+        "fullContent": { "type": "string" },
+        "downloadsCount": { "type": "number" },
+        "isFeatured": { "type": "boolean" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["id", "title", "description", "category", "type", "price", "authorName", "authorId", "rating", "pages", "sizeMB", "thumbnailUrl", "previewText", "fullContent", "downloadsCount", "createdAt"]
+    },
+    "Review": {
+      "title": "Review",
+      "description": "Resource user review and stars evaluation",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "resourceId": { "type": "string" },
+        "userId": { "type": "string" },
+        "userName": { "type": "string" },
+        "rating": { "type": "number" },
+        "comment": { "type": "string" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["id", "resourceId", "userId", "userName", "rating", "comment", "createdAt"]
+    },
+    "PurchaseTransaction": {
+      "title": "PurchaseTransaction",
+      "description": "Records purchase transactions of notes & e-books",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "resourceId": { "type": "string" },
+        "resourceTitle": { "type": "string" },
+        "price": { "type": "number" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["id", "userId", "resourceId", "resourceTitle", "price", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "UserProfile",
+      "description": "Store individual student and admin profiles"
+    },
+    "/resources/{resourceId}": {
+      "schema": "StudyResource",
+      "description": "Store note items and e-book catalogs"
+    },
+    "/resources/{resourceId}/reviews/{reviewId}": {
+      "schema": "Review",
+      "description": "Subcollection of feedback for each notes item"
+    },
+    "/users/{userId}/transactions/{transactionId}": {
+      "schema": "PurchaseTransaction",
+      "description": "Subcollection of buying actions and billing history"
+    }
+  }
+}

@@ -1,0 +1,131 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 1. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Global Safety Primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerifiedStudent() {
+      return isSignedIn() && (
+        request.auth.token.email_verified == true || 
+        request.auth.token.email == "aaravmalik648@gmail.com"
+      );
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        request.auth.token.email == "aaravmalik648@gmail.com" ||
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 
+         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == "admin")
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // 3. User Profiles Collection
+    match /users/{userId} {
+      allow get: if isSignedIn() && (isOwner(userId) || isAdmin());
+      allow list: if isSignedIn() && isAdmin();
+      
+      allow create: if isSignedIn() && isOwner(userId) && (
+        // Enforce safe default fields for newly registered student
+        incoming().uid == userId &&
+        incoming().email == request.auth.token.email &&
+        incoming().walletBalance == 100 && // New students get 100 affordable credits
+        incoming().purchasedItems.size() == 0 &&
+        (incoming().role == "student" || (incoming().role == "admin" && request.auth.token.email == "aaravmalik648@gmail.com"))
+      );
+
+      allow update: if isSignedIn() && isOwner(userId) && (
+        incoming().uid == existing().uid &&
+        incoming().email == existing().email &&
+        incoming().role == existing().role && (
+          // Action A: Edit profile metadata (name, avatar)
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'avatarUrl']) ||
+          // Action B: Buy an item / Top-up Wallet 
+          (isVerifiedStudent() && incoming().diff(existing()).affectedKeys().hasAny(['walletBalance', 'purchasedItems']))
+        )
+      );
+
+      allow delete: if isSignedIn() && isAdmin();
+    }
+
+    // 4. Study Materials / Resources Collection
+    match /resources/{resourceId} {
+      // Anyone can browse/get course listings
+      allow get, list: if true;
+
+      // Only Admins can publish or mutate course metadata
+      allow create: if isAdmin() && isValidId(resourceId) && (
+        incoming().price >= 0 &&
+        incoming().pages > 0 &&
+        incoming().title.size() > 0 && incoming().title.size() <= 150
+      );
+
+      allow update: if isAdmin() && (
+        incoming().id == existing().id &&
+        incoming().price >= 0
+      );
+
+      allow delete: if isAdmin();
+    }
+
+    // 5. Reviews / Comments Subcollection
+    match /resources/{resourceId}/reviews/{reviewId} {
+      allow get, list: if true;
+
+      allow create: if isVerifiedStudent() && isValidId(reviewId) && (
+        incoming().userId == request.auth.uid &&
+        incoming().resourceId == resourceId &&
+        incoming().rating >= 1 && incoming().rating <= 5 &&
+        incoming().comment.size() <= 1000
+      );
+
+      allow update: if isVerifiedStudent() && (
+        existing().userId == request.auth.uid &&
+        incoming().userId == existing().userId &&
+        incoming().resourceId == existing().resourceId &&
+        incoming().rating >= 1 && incoming().rating <= 5 &&
+        incoming().comment.size() <= 1000 &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['rating', 'comment'])
+      );
+
+      allow delete: if isSignedIn() && (
+        existing().userId == request.auth.uid || 
+        isAdmin()
+      );
+    }
+
+    // 6. Transactions Subcollection (Billing Trace)
+    match /users/{userId}/transactions/{transactionId} {
+      allow get, list: if isSignedIn() && (isOwner(userId) || isAdmin());
+      // Only the logged in student can create immutable billing logs for purchases
+      allow create: if isVerifiedStudent() && isOwner(userId) && (
+        incoming().userId == userId &&
+        incoming().price >= 0
+      );
+      allow update, delete: if false; // billing history is immutable
+    }
+  }
+}
